@@ -1,6 +1,7 @@
 /** Resource shapes from docs/api-contract.md §4. */
 import type {
   ApplicationStatus,
+  DashboardPeriod,
   DocumentStatus,
   DocumentType,
   EmploymentType,
@@ -138,4 +139,33 @@ export interface DashboardSummary {
   rejected: number
   readyForDisbursement: number
   byStatus: Record<ApplicationStatus, number>
+  insights: DashboardInsights
+}
+
+/** A metric for the selected period and the equally long period before it. */
+export interface MetricComparison {
+  current: number
+  previous: number
+}
+
+export interface DashboardSeriesPoint {
+  /** ISO date the bucket starts on. */
+  periodStart: string
+  submitted: number
+  approved: number
+  rejected: number
+}
+
+export interface DashboardInsights {
+  period: DashboardPeriod
+  granularity: 'week' | 'month'
+  /** Applications created in the window. */
+  submitted: MetricComparison
+  /** Sum of sanctioned amounts for approvals decided in the window (INR). */
+  sanctionedAmount: MetricComparison
+  /** Approvals ÷ decisions in the window, 0–100. */
+  approvalRate: MetricComparison
+  /** Mean days from submission to credit decision, for decisions in the window. */
+  avgTurnaroundDays: MetricComparison
+  series: DashboardSeriesPoint[]
 }

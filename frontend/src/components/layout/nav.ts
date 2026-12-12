@@ -15,5 +15,5 @@ export const NAV_ITEMS: NavItem[] = [
   { to: '/applications', label: 'Applications', icon: FolderKanban, roles: ['OPS', 'CREDIT', 'ADMIN'], end: true },
   { to: '/applications', label: 'My applications', icon: FolderKanban, roles: ['CUSTOMER'], end: true },
   { to: '/applications/new', label: 'Apply for a loan', icon: FilePlus2, roles: ['CUSTOMER'] },
-  { to: '/users', label: 'Users', icon: Users, roles: ['ADMIN'] },
+  { to: '/users', label: 'Team & access', icon: Users, roles: ['ADMIN'] },
 ]

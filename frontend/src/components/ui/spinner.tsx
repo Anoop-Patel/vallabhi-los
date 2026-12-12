@@ -19,5 +19,5 @@ export function FullPageSpinner({ label = 'Loading' }: { label?: string }) {
 }
 
 export function Skeleton({ className }: { className?: string }) {
-  return <div className={cn('animate-pulse rounded-md bg-slate-200/70', className)} aria-hidden="true" />
+  return <div className={cn('shimmer rounded-md', className)} aria-hidden="true" />
 }

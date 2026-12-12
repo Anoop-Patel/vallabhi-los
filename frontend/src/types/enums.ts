@@ -88,3 +88,7 @@ export const ERROR_CODES = [
   'INTERNAL_ERROR',
 ] as const
 export type ErrorCode = (typeof ERROR_CODES)[number]
+
+/** Dashboard analytics window. Weekly buckets for 1M/3M, monthly for 6M/1Y. */
+export const DASHBOARD_PERIODS = ['1M', '3M', '6M', '1Y'] as const
+export type DashboardPeriod = (typeof DASHBOARD_PERIODS)[number]

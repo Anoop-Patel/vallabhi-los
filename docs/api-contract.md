@@ -538,8 +538,9 @@ Errors: `400`, `403`, `404`, `409 INVALID_TRANSITION` (application not `UNDER_OP
 
 ### 5.4 Dashboard
 
-#### `GET /dashboard/summary` — any role
+#### `GET /dashboard/summary?period=3M` — any role
 Scope: CUSTOMER → own applications; others → all.
+Query: `period` = `1M` | `3M` (default) | `6M` | `1Y`. Any other value → `400 VALIDATION_ERROR`.
 
 Response `200`:
 ```json
@@ -559,6 +560,17 @@ Response `200`:
       "APPROVED": 8,
       "REJECTED": 7,
       "READY_FOR_DISBURSEMENT": 4
+    },
+    "insights": {
+      "period": "3M",
+      "granularity": "week",
+      "submitted":         { "current": 18,       "previous": 14 },
+      "sanctionedAmount":  { "current": 8450000,  "previous": 6100000 },
+      "approvalRate":      { "current": 72.7,     "previous": 66.7 },
+      "avgTurnaroundDays": { "current": 3.4,      "previous": 4.1 },
+      "series": [
+        { "periodStart": "2026-09-12T12:00:00.000Z", "submitted": 2, "approved": 1, "rejected": 0 }
+      ]
     }
   }
 }
@@ -569,6 +581,10 @@ Definitions:
 - `approved` = `APPROVED` + `READY_FOR_DISBURSEMENT` (everything credit approved)
 - `rejected` = `REJECTED`
 - `byStatus` always contains **all 7** keys (0 if none)
+- `insights` compares the selected window with the equally long window right before it (`previous`), so the UI can show trends.
+  - Buckets: `1M` = 5 weekly, `3M` = 13 weekly, `6M` = 6 calendar months, `1Y` = 12 calendar months. The last bucket ends now; `series` is oldest first.
+  - `submitted` counts applications by `createdAt`. `sanctionedAmount`, `approvalRate` (approvals ÷ decisions × 100, one decimal) and `avgTurnaroundDays` (submission → credit decision, one decimal) use decisions by `decidedAt`. With no decisions, rate and turnaround are `0`.
+  - Backend: one grouped SQL query per metric over `loan_applications` with an index on `(created_at)` and `(decided_at)`.
 
 ---
 

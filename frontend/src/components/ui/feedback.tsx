@@ -28,7 +28,7 @@ export function Alert({
   const style = alertStyles[tone]
   const Icon = style.icon
   return (
-    <div role={tone === 'danger' ? 'alert' : 'status'} className={cn('flex gap-3 rounded-xl border px-4 py-3 text-sm', style.box, className)}>
+    <div role={tone === 'danger' ? 'alert' : 'status'} className={cn('flex gap-3 rounded-2xl border px-4 py-3.5 text-sm', style.box, className)}>
       <Icon className={cn('mt-0.5 size-5 shrink-0', style.iconColor)} aria-hidden="true" />
       <div className="min-w-0 flex-1">
         {title && <p className="font-semibold">{title}</p>}
@@ -54,8 +54,8 @@ export function EmptyState({
 }) {
   return (
     <div className={cn('flex flex-col items-center px-6 py-12 text-center', className)}>
-      <div className="flex size-12 items-center justify-center rounded-full bg-slate-100">
-        <Icon className="size-6 text-slate-400" aria-hidden="true" />
+      <div className="relative flex size-14 items-center justify-center rounded-2xl bg-linear-to-br from-brand-50 to-white ring-1 ring-brand-100">
+        <Icon className="size-6 text-brand-700" aria-hidden="true" />
       </div>
       <h3 className="mt-4 text-sm font-semibold text-slate-900">{title}</h3>
       {description && <p className="mt-1 max-w-sm text-sm text-slate-500">{description}</p>}

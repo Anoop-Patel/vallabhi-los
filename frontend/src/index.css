@@ -2,54 +2,131 @@
 
 @theme {
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: ui-monospace, 'SFMono-Regular', 'Cascadia Code', Menlo, monospace;
 
-  /* Brand: Vallabhi navy */
-  --color-brand-50: #eff4ff;
-  --color-brand-100: #dbe6fe;
-  --color-brand-200: #bfd3fe;
-  --color-brand-300: #93b4fd;
-  --color-brand-400: #608bfa;
-  --color-brand-500: #3b65f5;
-  --color-brand-600: #2546ea;
-  --color-brand-700: #1d36d7;
-  --color-brand-800: #1e2fae;
-  --color-brand-900: #1e2d89;
-  --color-brand-950: #171e53;
+  /* Brand: Vallabhi green */
+  --color-brand-50: #f2f8ee;
+  --color-brand-100: #e3f0d9;
+  --color-brand-200: #c8e2b4;
+  --color-brand-300: #a3cf85;
+  --color-brand-400: #7bb554;
+  --color-brand-500: #5a9a33;
+  --color-brand-600: #437d22;
+  --color-brand-700: #33661a;
+  --color-brand-800: #2b5218;
+  --color-brand-900: #244416;
+  --color-brand-950: #102509;
 
-  --animate-fade-in: fade-in 150ms ease-out;
-  --animate-slide-up: slide-up 180ms ease-out;
+  --color-canvas: #f6f8f5;
+
+  --shadow-card: 0 1px 2px rgb(16 24 40 / 0.04), 0 1px 3px rgb(16 24 40 / 0.03);
+  --shadow-pop: 0 12px 32px -8px rgb(16 24 40 / 0.18), 0 4px 8px -4px rgb(16 24 40 / 0.06);
+
+  --animate-fade-in: fade-in 160ms ease-out;
+  --animate-slide-up: slide-up 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-pop: pop 160ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
+  --animate-rise: rise 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-grow-y: grow-y 700ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-grow-x: grow-x 900ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-draw: draw 1200ms cubic-bezier(0.65, 0, 0.35, 1) both;
+  --animate-pulse-ring: pulse-ring 1.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  --animate-shimmer: shimmer 1.6s linear infinite;
+  --animate-float: float 6s ease-in-out infinite;
+
+  --shadow-lift: 0 18px 40px -16px rgb(36 68 22 / 0.28), 0 6px 14px -8px rgb(16 24 40 / 0.12);
 }
 
-@keyframes fade-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes slide-up { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes pop { from { opacity: 0; transform: translateY(-6px) scale(0.96); } to { opacity: 1; transform: none; } }
+@keyframes rise { from { opacity: 0; transform: translateY(14px) scale(0.985); } to { opacity: 1; transform: none; } }
+@keyframes grow-y { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@keyframes grow-x { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes pulse-ring { 0% { box-shadow: 0 0 0 0 var(--ring-color, rgb(90 154 51 / 0.45)); } 70%, 100% { box-shadow: 0 0 0 12px transparent; } }
+@keyframes shimmer { from { background-position: -200% 0; } to { background-position: 200% 0; } }
+@keyframes flow { from { background-position: 0 0; } to { background-position: 12px 0; } }
+@keyframes ring-in { from { stroke-dasharray: 0 1; } }
+@keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
 
-@keyframes slide-up {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
+/* Children rise in one after another. */
+.stagger > * { animation: var(--animate-rise); }
+.stagger > *:nth-child(1) { animation-delay: 0ms; }
+.stagger > *:nth-child(2) { animation-delay: 60ms; }
+.stagger > *:nth-child(3) { animation-delay: 120ms; }
+.stagger > *:nth-child(4) { animation-delay: 180ms; }
+.stagger > *:nth-child(5) { animation-delay: 240ms; }
+.stagger > *:nth-child(6) { animation-delay: 300ms; }
+.stagger > *:nth-child(7) { animation-delay: 360ms; }
+.stagger > *:nth-child(n + 8) { animation-delay: 420ms; }
+
+/* Moving dashes for pipeline connectors. */
+.flow-line {
+  background-image: linear-gradient(90deg, var(--flow-color, var(--color-slate-300)) 55%, transparent 0);
+  background-size: 12px 2px;
+  background-repeat: repeat-x;
+  animation: flow 900ms linear infinite;
+}
+.flow-line-y {
+  background-image: linear-gradient(180deg, var(--flow-color, var(--color-slate-300)) 55%, transparent 0);
+  background-size: 2px 12px;
+  background-repeat: repeat-y;
+}
+.stripes {
+  background-image: repeating-linear-gradient(-45deg, rgb(255 255 255 / 0.35) 0 6px, transparent 6px 12px);
+  background-size: 17px 17px;
+  animation: stripes 800ms linear infinite;
+}
+@keyframes stripes { from { background-position: 0 0; } to { background-position: 17px 0; } }
+.ring-in { animation: ring-in 1100ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+/* Card hover lift. */
+.lift { transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 220ms ease, border-color 220ms ease; }
+.lift:hover { transform: translateY(-3px); box-shadow: var(--shadow-lift); }
+
+.shimmer {
+  background: linear-gradient(90deg, var(--color-slate-100) 25%, var(--color-slate-50) 50%, var(--color-slate-100) 75%);
+  background-size: 200% 100%;
+  animation: var(--animate-shimmer);
 }
 
 @layer base {
-  html {
-    -webkit-font-smoothing: antialiased;
-    text-rendering: optimizeLegibility;
-  }
-  body {
-    @apply bg-slate-50 text-slate-900;
-  }
-  /* Tabular numbers everywhere money and counts appear */
+  html { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+  body { @apply bg-canvas text-slate-900; }
   .tabular { font-variant-numeric: tabular-nums; }
 
-  dialog::backdrop {
-    background: rgb(15 23 42 / 0.45);
-    backdrop-filter: blur(2px);
-  }
+  dialog::backdrop { background: rgb(15 23 42 / 0.4); backdrop-filter: blur(3px); }
+
+  * { scrollbar-width: thin; scrollbar-color: rgb(203 213 225) transparent; }
 }
 
+/* Soft brand glow behind the workspace, as in the reference home screen */
+.app-canvas {
+  background:
+    radial-gradient(900px 420px at 0% 0%, rgb(163 207 133 / 0.22), transparent 60%),
+    radial-gradient(700px 360px at 100% 0%, rgb(200 226 180 / 0.18), transparent 60%),
+    var(--color-canvas);
+}
+
+/* Org chart connectors (Users → Hierarchy → Chart) */
+.org-tree ul { display: flex; justify-content: center; position: relative; padding-top: 28px; }
+.org-tree li { display: flex; flex-direction: column; align-items: center; position: relative; padding: 28px 10px 0; }
+.org-tree li::before, .org-tree li::after {
+  content: ''; position: absolute; top: 0; right: 50%; width: 50%; height: 28px;
+  border-top: 1.5px solid var(--color-slate-300);
+}
+.org-tree li::after { right: auto; left: 50%; border-left: 1.5px solid var(--color-slate-300); }
+.org-tree li:only-child::before, .org-tree li:only-child::after { display: none; }
+.org-tree li:only-child { padding-top: 0; }
+.org-tree li:first-child::before, .org-tree li:last-child::after { border: 0 none; }
+.org-tree li:last-child::before { border-right: 1.5px solid var(--color-slate-300); border-radius: 0 10px 0 0; }
+.org-tree li:first-child::after { border-radius: 10px 0 0 0; }
+.org-tree ul ul::before {
+  content: ''; position: absolute; top: 0; left: 50%; width: 0; height: 28px;
+  border-left: 1.5px solid var(--color-slate-300);
+}
+.org-tree > ul { padding-top: 0; }
+
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
-  }
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }

@@ -1,5 +1,6 @@
 import { BadgeIndianRupee, Briefcase, Gauge, Gavel, UserRound } from 'lucide-react'
 import { Card, CardBody, CardHeader, DescriptionList } from '@/components/ui/card'
+import { IconTile } from '@/components/ui/icon-tile'
 import { EMPLOYMENT_LABEL, PURPOSE_LABEL } from '@/constants/display'
 import { cn } from '@/lib/cn'
 import { calculateEmi, formatDate, formatDateTime, formatINR, formatMonths } from '@/lib/format'
@@ -13,7 +14,7 @@ export function ApplicantCard({ application }: { application: ApplicationDetail 
     .join(', ')
   return (
     <Card>
-      <CardHeader title="Applicant" icon={<UserRound className="size-4" />} />
+      <CardHeader title="Applicant" eyebrow="KYC" icon={<IconTile icon={UserRound} tone="blue" />} />
       <CardBody>
         <DescriptionList
           items={[
@@ -37,7 +38,7 @@ export function EmploymentCard({ application }: { application: ApplicationDetail
   const foir = Math.round((emi / applicant.monthlyIncome) * 100)
   return (
     <Card>
-      <CardHeader title="Employment & income" icon={<Briefcase className="size-4" />} />
+      <CardHeader title="Employment & income" eyebrow="Affordability" icon={<IconTile icon={Briefcase} tone="violet" />} />
       <CardBody>
         <DescriptionList
           items={[
@@ -63,18 +64,18 @@ export function LoanCard({ application }: { application: ApplicationDetail }) {
   const { loan, decision } = application
   return (
     <Card>
-      <CardHeader title="Loan request" icon={<BadgeIndianRupee className="size-4" />} />
+      <CardHeader title="Loan request" eyebrow="Request" icon={<IconTile icon={BadgeIndianRupee} tone="brand" />} />
       <CardBody>
         <p className="tabular text-3xl font-semibold tracking-tight text-slate-900">{formatINR(loan.amount)}</p>
         <p className="mt-1 text-sm text-slate-500">
           {formatMonths(loan.tenureMonths)} · {PURPOSE_LABEL[loan.purpose]}
         </p>
-        <div className="mt-4 rounded-lg bg-slate-50 px-3 py-2.5 text-sm">
+        <div className="mt-4 rounded-xl bg-slate-50 px-3.5 py-3 text-sm">
           <span className="text-slate-500">Indicative EMI at 12% p.a.: </span>
           <span className="tabular font-medium text-slate-900">{formatINR(calculateEmi(loan.amount, 12, loan.tenureMonths))}</span>
         </div>
         {decision?.outcome === 'APPROVED' && decision.sanctionedAmount && decision.interestRate && (
-          <div className="mt-2 rounded-lg bg-emerald-50 px-3 py-2.5 text-sm text-emerald-900">
+          <div className="mt-2 rounded-xl bg-emerald-50 px-3.5 py-3 text-sm text-emerald-900">
             Sanctioned <span className="tabular font-semibold">{formatINR(decision.sanctionedAmount)}</span> at{' '}
             <span className="tabular font-semibold">{decision.interestRate}%</span> · EMI{' '}
             <span className="tabular font-semibold">
@@ -90,10 +91,11 @@ export function LoanCard({ application }: { application: ApplicationDetail }) {
 export function DecisionCard({ decision }: { decision: CreditDecision }) {
   const approved = decision.outcome === 'APPROVED'
   return (
-    <Card className={approved ? 'border-emerald-200' : 'border-rose-200'}>
+    <Card className={approved ? 'ring-1 ring-emerald-200' : 'ring-1 ring-rose-200'}>
       <CardHeader
         title={approved ? 'Credit decision: Approved' : 'Credit decision: Rejected'}
-        icon={<Gavel className={cn('size-4', approved ? 'text-emerald-600' : 'text-rose-600')} />}
+        eyebrow="Decision"
+        icon={<IconTile icon={Gavel} tone={approved ? 'emerald' : 'rose'} />}
         description={`${decision.decidedBy.name} · ${formatDateTime(decision.decidedAt)}`}
       />
       <CardBody className="space-y-3">
@@ -128,7 +130,8 @@ export function CreditCheckCard({ creditCheck }: { creditCheck: CreditCheck }) {
     <Card>
       <CardHeader
         title="Bureau check"
-        icon={<Gauge className="size-4" />}
+        eyebrow="Bureau"
+        icon={<IconTile icon={Gauge} tone="amber" />}
         description={`Simulated bureau · ${formatDateTime(creditCheck.fetchedAt)}`}
       />
       <CardBody>

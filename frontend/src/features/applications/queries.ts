@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '@/lib/api-error'
 import type { ApplicationListQuery, CreateApplicationRequest, ReviewDocumentRequest, WorkflowActionRequest } from '@/types/api'
-import type { DocumentType, WorkflowAction } from '@/types/enums'
+import type { DashboardPeriod, DocumentType, WorkflowAction } from '@/types/enums'
 import type { ApplicationDetail } from '@/types/models'
 import { applicationsApi } from './api'
 
@@ -15,7 +15,9 @@ export const applicationKeys = {
 }
 
 export const dashboardKeys = {
+  /** Prefix: invalidating it refreshes every period. */
   summary: ['dashboard', 'summary'] as const,
+  summaryFor: (period: DashboardPeriod) => [...dashboardKeys.summary, period] as const,
 }
 
 export function useApplications(query: ApplicationListQuery) {

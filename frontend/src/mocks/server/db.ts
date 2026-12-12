@@ -6,7 +6,7 @@
 import { buildSeed } from './seed'
 import type { DbState } from './types'
 
-const STORAGE_KEY = 'loanflow.mockdb.v1'
+const STORAGE_KEY = 'loanflow.mockdb.v2'
 
 let state: DbState = load()
 

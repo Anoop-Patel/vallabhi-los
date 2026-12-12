@@ -4,6 +4,7 @@ import { BadgeCheck, Ban, Eye, FileText, FolderOpen, History, Upload } from 'luc
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { IconTile } from '@/components/ui/icon-tile'
 import { Card, CardBody, CardHeader } from '@/components/ui/card'
 import { Dialog } from '@/components/ui/dialog'
 import { Alert } from '@/components/ui/feedback'
@@ -53,8 +54,9 @@ export function DocumentsCard({ application }: { application: ApplicationDetail 
   return (
     <Card>
       <CardHeader
-        title="Documents"
-        icon={<FolderOpen className="size-4" />}
+        title="Uploaded documents"
+        eyebrow="Documents"
+        icon={<IconTile icon={FolderOpen} tone="amber" />}
         description={`${verifiedCount} of ${mandatory.length} mandatory documents verified`}
       />
       {canReviewDocuments && (

@@ -204,6 +204,111 @@ const SCENARIOS: Scenario[] = [
   },
 ]
 
+// ---------------------------------------------------------------------------
+// Historical closed applications (25–360 days ago) so the dashboard trends,
+// approval rate and turnaround have a believable year of history behind them.
+// Generated with a seeded PRNG: identical on every run and in tests.
+// ---------------------------------------------------------------------------
+
+function mulberry32(seed: number) {
+  let a = seed
+  return () => {
+    a = (a + 0x6d2b79f5) | 0
+    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+const FIRST_NAMES = ['Aditya', 'Sanjana', 'Rakesh', 'Divya', 'Manish', 'Kavya', 'Nikhil', 'Shreya', 'Gaurav', 'Ritika', 'Harsh', 'Priyanka', 'Siddharth', 'Tanvi', 'Varun', 'Aisha', 'Mohit', 'Bhavna', 'Kunal', 'Swati']
+const LAST_NAMES = ['Agarwal', 'Bansal', 'Chopra', 'Dubey', 'Saxena', 'Pillai', 'Rathore', 'Shetty', 'Trivedi', 'Kulkarni', 'Mishra', 'Bhatt', 'Sinha', 'Chauhan']
+const CITIES = [
+  { city: 'Bhopal', state: 'Madhya Pradesh', pincode: '462001' },
+  { city: 'Ahmedabad', state: 'Gujarat', pincode: '380001' },
+  { city: 'Bengaluru', state: 'Karnataka', pincode: '560001' },
+  { city: 'Mumbai', state: 'Maharashtra', pincode: '400001' },
+  { city: 'Gurugram', state: 'Haryana', pincode: '122001' },
+  { city: 'Coimbatore', state: 'Tamil Nadu', pincode: '641001' },
+  { city: 'Surat', state: 'Gujarat', pincode: '395003' },
+  { city: 'Noida', state: 'Uttar Pradesh', pincode: '201301' },
+]
+const EMPLOYERS = ['Wipro', 'Tech Mahindra', 'HDFC Bank', 'Larsen & Toubro', 'Accenture', 'Reliance Retail', 'Capgemini', 'Asian Paints']
+const PURPOSES: LoanPurpose[] = ['PERSONAL', 'PERSONAL', 'EDUCATION', 'MEDICAL', 'HOME_RENOVATION', 'BUSINESS', 'BUSINESS', 'OTHER']
+const REJECT_REASONS = [
+  'FOIR exceeds policy limit for the requested amount.',
+  'Bureau report shows recent delinquencies on an existing loan.',
+  'Income could not be established from the bank statement.',
+  'Business vintage below the 2-year policy minimum.',
+]
+const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'
+
+export const HISTORY_SIZE = 40
+
+function buildHistory(size: number) {
+  const rand = mulberry32(20261212)
+  const pick = <T,>(list: readonly T[]) => list[Math.floor(rand() * list.length)]!
+  const between = (min: number, max: number) => min + rand() * (max - min)
+  const customers: CustomerSeed[] = []
+  const scenarios: Scenario[] = []
+
+  for (let i = 0; i < size; i++) {
+    const first = pick(FIRST_NAMES)
+    const last = pick(LAST_NAMES)
+    const place = pick(CITIES)
+    const salaried = rand() < 0.7
+    const key = `hist${i}`
+    const letter = () => LETTERS[Math.floor(rand() * LETTERS.length)]
+    customers.push({
+      key,
+      name: `${first} ${last}`,
+      email: `${first}.${last}.${i}@example.com`.toLowerCase(),
+      phone: `9${String(100000000 + Math.floor(rand() * 899999999)).slice(0, 9)}`,
+      dob: `${1975 + Math.floor(rand() * 25)}-0${1 + Math.floor(rand() * 9)}-1${Math.floor(rand() * 9)}`,
+      pan: `${letter()}${letter()}${letter()}P${last[0]}${1000 + Math.floor(rand() * 8999)}${letter()}`,
+      ...place,
+      employmentType: salaried ? 'SALARIED' : 'SELF_EMPLOYED',
+      employerName: salaried ? pick(EMPLOYERS) : undefined,
+      monthlyIncome: Math.round(between(30000, 180000) / 1000) * 1000,
+    })
+
+    // Skewed toward recent months: lending books usually grow.
+    const daysAgo = 25 + Math.pow(rand(), 1.25) * 335
+    const amount = Math.round(between(100000, 2500000) / 25000) * 25000
+    const ops: Actor = rand() < 0.55 ? 'u-ops' : 'u-ops2'
+    const credit: Actor = rand() < 0.6 ? 'u-credit' : 'u-credit2'
+    const approve = rand() < 0.72
+    const docRequest = rand() < 0.25
+
+    const steps: Step[] = [{ action: 'START_OPS_REVIEW', by: ops, after: between(2, 14) }]
+    const docs: DocSeed[] = docRequest
+      ? [...ALL_VERIFIED.filter((d) => d.type !== 'BANK_STATEMENT'), { type: 'BANK_STATEMENT', status: 'REJECTED', remarks: 'Statement incomplete' }, { type: 'BANK_STATEMENT', status: 'VERIFIED', afterStep: 1 }]
+      : ALL_VERIFIED
+    if (docRequest) {
+      steps.push(
+        { action: 'REQUEST_DOCUMENTS', by: ops, after: between(6, 24), requestedDocuments: ['BANK_STATEMENT'], remarks: 'Please upload a complete 6-month bank statement.' },
+        { action: 'RESUBMIT_DOCUMENTS', by: 'customer', after: between(20, 72), remarks: 'Uploaded the full statement.' },
+      )
+    }
+    steps.push({ action: 'FORWARD_TO_CREDIT', by: ops, after: between(8, 40), remarks: 'KYC and income documents verified.' })
+    if (approve) {
+      const sanctioned = rand() < 0.8 ? amount : Math.round((amount * 0.8) / 25000) * 25000
+      steps.push(
+        { action: 'APPROVE', by: credit, after: between(12, 72), sanctionedAmount: sanctioned, interestRate: Math.round(between(10.5, 15.5) * 4) / 4, remarks: 'Profile within policy; repayment capacity adequate.' },
+        { action: 'MARK_READY_FOR_DISBURSEMENT', by: credit, after: between(2, 10) },
+      )
+    } else {
+      steps.push({ action: 'REJECT', by: credit, after: between(12, 60), remarks: pick(REJECT_REASONS) })
+    }
+
+    scenarios.push({ customer: key, daysAgo, amount, tenureMonths: pick([12, 24, 36, 48, 60]), purpose: pick(PURPOSES), docs, steps })
+  }
+  return { customers, scenarios }
+}
+
+const HISTORY = buildHistory(HISTORY_SIZE)
+const ALL_CUSTOMERS = [...CUSTOMERS, ...HISTORY.customers]
+const ALL_SCENARIOS = [...SCENARIOS, ...HISTORY.scenarios]
+
 const FILE_NAMES: Record<DocumentType, string> = {
   PAN_CARD: 'pan-card.pdf',
   AADHAAR_CARD: 'aadhaar.pdf',
@@ -222,7 +327,7 @@ export function buildSeed(now: Date): DbState {
   const users: UserRecord[] = STAFF.map((s) => ({ ...s, isActive: s.isActive ?? true, createdAt: iso(nowMs - 120 * DAY) }))
 
   const customerIds = new Map<string, string>()
-  for (const c of CUSTOMERS) {
+  for (const c of ALL_CUSTOMERS) {
     const id = `u-cust-${c.key}`
     customerIds.set(c.key, id)
     users.push({
@@ -233,7 +338,7 @@ export function buildSeed(now: Date): DbState {
       role: 'CUSTOMER',
       isActive: true,
       password: 'Customer@123',
-      createdAt: iso(nowMs - 60 * DAY),
+      createdAt: iso(nowMs - (c.key.startsWith('hist') ? 380 : 60) * DAY),
     })
   }
 
@@ -243,10 +348,10 @@ export function buildSeed(now: Date): DbState {
   let seq = 100
 
   // Oldest first, so application numbers increase with time
-  const ordered = [...SCENARIOS].sort((a, b) => b.daysAgo - a.daysAgo)
+  const ordered = [...ALL_SCENARIOS].sort((a, b) => b.daysAgo - a.daysAgo)
 
   for (const scenario of ordered) {
-    const customer = CUSTOMERS.find((c) => c.key === scenario.customer)!
+    const customer = ALL_CUSTOMERS.find((c) => c.key === scenario.customer)!
     const customerId = customerIds.get(customer.key)!
     const createdMs = nowMs - scenario.daysAgo * DAY
     const appId = nextId('app')

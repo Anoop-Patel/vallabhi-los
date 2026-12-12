@@ -7,6 +7,7 @@ import { ArrowRight, Eye, EyeOff } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Alert } from '@/components/ui/feedback'
 import { Field, Input } from '@/components/ui/form'
+import { Avatar } from '@/components/ui/avatar'
 import { DEMO_ACCOUNTS } from '@/constants/demo-accounts'
 import { ROLE_SHORT_LABEL } from '@/constants/display'
 import { getErrorMessage } from '@/lib/api-error'
@@ -85,7 +86,7 @@ export function LoginPage() {
       <section className="mt-10" aria-labelledby="demo-heading">
         <div className="flex items-center gap-3">
           <div className="h-px flex-1 bg-slate-200" />
-          <h2 id="demo-heading" className="text-xs font-medium tracking-wide text-slate-500 uppercase">
+          <h2 id="demo-heading" className="text-[11px] font-semibold tracking-[0.08em] text-slate-400 uppercase">
             Demo accounts
           </h2>
           <div className="h-px flex-1 bg-slate-200" />
@@ -103,18 +104,19 @@ export function LoginPage() {
                     login.reset()
                   }}
                   className={cn(
-                    'w-full rounded-lg border px-3 py-2.5 text-left transition-colors',
-                    selected ? 'border-brand-400 bg-brand-50 ring-1 ring-brand-400' : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50',
+                    'flex w-full items-center gap-3 rounded-2xl border px-3 py-2.5 text-left transition-all',
+                    selected ? 'border-brand-400 bg-brand-50 ring-2 ring-brand-100' : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50',
                   )}
                   aria-pressed={selected}
                 >
-                  <span className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-medium text-slate-900">{account.name}</span>
-                    <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">
-                      {ROLE_SHORT_LABEL[account.role]}
+                  <Avatar name={account.name} size="sm" />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center justify-between gap-2">
+                      <span className="truncate text-sm font-semibold text-slate-900">{account.name}</span>
+                      <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">{ROLE_SHORT_LABEL[account.role]}</span>
                     </span>
+                    <span className="block truncate text-xs text-slate-500">{account.description}</span>
                   </span>
-                  <span className="mt-0.5 block text-xs text-slate-500">{account.description}</span>
                 </button>
               </li>
             )

@@ -1,17 +1,23 @@
+import { useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { ArrowLeft, Clock, FileX2, History } from 'lucide-react'
+import { ArrowLeft, CalendarDays, FileText, FileX2, FolderOpen, GitBranch, History, IndianRupee, RefreshCcw, UserRound, UsersRound } from 'lucide-react'
 import { ButtonLink } from '@/components/ui/button'
 import { Card, CardBody, CardHeader } from '@/components/ui/card'
 import { Alert, EmptyState, ErrorState } from '@/components/ui/feedback'
 import { Skeleton } from '@/components/ui/spinner'
-import { DOCUMENT_TYPE_META, STATUS_META } from '@/constants/display'
+import { IconTile } from '@/components/ui/icon-tile'
+import { InfoCard } from '@/components/ui/stat-cards'
+import { Tabs } from '@/components/ui/tabs'
+import { Avatar } from '@/components/ui/avatar'
+import { DOCUMENT_TYPE_META, PURPOSE_LABEL, STATUS_META, TIMELINE_ACTION_LABEL } from '@/constants/display'
 import { useCurrentUser } from '@/features/auth/use-auth'
 import { ApiError } from '@/lib/api-error'
-import { formatDateTime } from '@/lib/format'
+import { formatDate, formatDateTime, formatINR, formatMonths, formatRelative } from '@/lib/format'
 import type { ApplicationDetail } from '@/types/models'
 import { ActionPanel } from '../components/action-panel'
 import { ApplicantCard, CreditCheckCard, DecisionCard, EmploymentCard, LoanCard } from '../components/detail-cards'
 import { DocumentsCard } from '../components/documents-card'
+import { ReviewPath } from '../components/review-path'
 import { StatusBadge } from '../components/status-badge'
 import { Timeline } from '../components/timeline'
 import { WorkflowStepper } from '../components/workflow-stepper'
@@ -40,74 +46,161 @@ export function ApplicationDetailPage() {
   return <ApplicationDetailView application={application} />
 }
 
+type DetailTab = 'review' | 'documents' | 'applicant' | 'activity'
+
 function ApplicationDetailView({ application }: { application: ApplicationDetail }) {
   const user = useCurrentUser()
   const isCustomer = user.role === 'CUSTOMER'
+  const { permissions, status } = application
+  const documentsFirst = permissions.canUploadDocuments || permissions.canReviewDocuments || status === 'PENDING_DOCUMENTS'
+  const [tab, setTab] = useState<DetailTab>(documentsFirst ? 'documents' : 'review')
+  const documentTypes = new Set(application.documents.map((d) => d.docType)).size
 
   return (
-    <div className="animate-fade-in">
-      <Link to="/applications" className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-slate-800">
-        <ArrowLeft className="size-4" aria-hidden="true" />
-        {isCustomer ? 'My applications' : 'All applications'}
-      </Link>
-
-      <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="font-mono text-2xl font-semibold tracking-tight text-slate-900">{application.applicationNo}</h1>
-            <StatusBadge status={application.status} />
+    <div className="animate-rise space-y-5">
+      <Card>
+        <div className="flex flex-col gap-5 p-5 sm:p-6 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex min-w-0 items-center gap-4">
+            <Link
+              to="/applications"
+              className="flex size-10 shrink-0 items-center justify-center rounded-xl text-slate-500 ring-1 ring-slate-200 transition hover:bg-slate-50 hover:text-slate-900"
+              aria-label={isCustomer ? 'Back to my applications' : 'Back to all applications'}
+            >
+              <ArrowLeft className="size-4" />
+            </Link>
+            <IconTile icon={FileText} tone="dark" size="lg" className="hidden sm:flex" />
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h1 className="font-mono text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">{application.applicationNo}</h1>
+                <StatusBadge status={status} />
+              </div>
+              <p className="mt-1 text-sm text-slate-500">
+                {PURPOSE_LABEL[application.loan.purpose]} loan · {formatMonths(application.loan.tenureMonths)} · updated {formatRelative(application.updatedAt)}
+              </p>
+            </div>
           </div>
-          <p className="mt-1 flex flex-wrap items-center gap-x-2 text-sm text-slate-500">
-            <span>{application.applicant.fullName}</span>
-            <span aria-hidden="true">·</span>
-            <span className="inline-flex items-center gap-1">
-              <Clock className="size-3.5" aria-hidden="true" /> Submitted {formatDateTime(application.createdAt)}
-            </span>
-          </p>
+          <ActionPanel application={application} />
         </div>
-        {!isCustomer && (
-          <dl className="flex gap-6 text-sm">
-            <div>
-              <dt className="text-xs text-slate-500">Operations</dt>
-              <dd className="font-medium text-slate-800">{application.assignedOps?.name ?? 'Unassigned'}</dd>
-            </div>
-            <div>
-              <dt className="text-xs text-slate-500">Credit</dt>
-              <dd className="font-medium text-slate-800">{application.assignedCredit?.name ?? '—'}</dd>
-            </div>
-          </dl>
+        <div className="border-t border-slate-100 px-5 py-6 sm:px-8">
+          <WorkflowStepper status={status} />
+          {isCustomer && <p className="mt-5 text-center text-sm text-slate-600">{STATUS_META[status].customerHint}</p>}
+        </div>
+      </Card>
+
+      <div className="stagger grid grid-cols-2 gap-4 xl:grid-cols-4">
+        <InfoCard label="Loan amount" icon={IndianRupee} tone="brand">
+          <span className="tabular text-xl">{formatINR(application.loan.amount)}</span>
+        </InfoCard>
+        <InfoCard label="Applicant" icon={UserRound} tone="blue">
+          <span className="flex items-center gap-2">
+            <Avatar name={application.applicant.fullName} size="xs" />
+            <span className="truncate">{application.applicant.fullName}</span>
+          </span>
+        </InfoCard>
+        <InfoCard label="Submitted" icon={CalendarDays} tone="violet">
+          <span title={formatDateTime(application.createdAt)}>{formatDate(application.createdAt)}</span>
+        </InfoCard>
+        {isCustomer ? (
+          <InfoCard label="Last updated" icon={RefreshCcw} tone="teal">
+            {formatRelative(application.updatedAt)}
+          </InfoCard>
+        ) : (
+          <InfoCard label="Assigned team" icon={UsersRound} tone="teal">
+            <span className="block truncate">{application.assignedOps?.name ?? 'Unassigned'}</span>
+            <span className="block truncate text-xs font-normal text-slate-500">Credit: {application.assignedCredit?.name ?? '—'}</span>
+          </InfoCard>
         )}
       </div>
 
-      <Card className="mt-6">
-        <CardBody className="py-6">
-          <WorkflowStepper status={application.status} />
-          {isCustomer && <p className="mt-6 text-center text-sm text-slate-600">{STATUS_META[application.status].customerHint}</p>}
-        </CardBody>
-      </Card>
+      {status === 'PENDING_DOCUMENTS' && <PendingDocumentsNotice application={application} isCustomer={isCustomer} />}
 
-      {application.status === 'PENDING_DOCUMENTS' && <PendingDocumentsNotice application={application} isCustomer={isCustomer} />}
-
-      <div className="mt-6 grid gap-6 lg:grid-cols-3">
-        <div className="space-y-6 lg:col-span-2">
-          <ActionPanel application={application} />
-          {application.decision && <DecisionCard decision={application.decision} />}
-          <DocumentsCard application={application} />
-          <ApplicantCard application={application} />
-          <EmploymentCard application={application} />
+      <div className="grid gap-5 xl:grid-cols-12">
+        <div className="min-w-0 space-y-4 xl:col-span-8">
+          <Tabs<DetailTab>
+            label="Application sections"
+            value={tab}
+            onChange={setTab}
+            items={[
+              { value: 'review', label: 'Review path', icon: GitBranch, count: 5 },
+              { value: 'documents', label: 'Documents', icon: FolderOpen, count: documentTypes },
+              { value: 'applicant', label: 'Applicant', icon: UserRound },
+              { value: 'activity', label: 'Activity', icon: History, count: application.timeline.length },
+            ]}
+          />
+          <div role="tabpanel" className="animate-rise space-y-4" key={tab}>
+            {tab === 'review' && (
+              <Card>
+                <CardHeader eyebrow="Workflow" title="Review path" description="Every stage, who owns it and where it stands" icon={<IconTile icon={GitBranch} tone="dark" />} />
+                <CardBody>
+                  <ReviewPath application={application} />
+                </CardBody>
+              </Card>
+            )}
+            {tab === 'documents' && <DocumentsCard application={application} />}
+            {tab === 'applicant' && (
+              <div className="grid gap-4 2xl:grid-cols-2">
+                <ApplicantCard application={application} />
+                <EmploymentCard application={application} />
+              </div>
+            )}
+            {tab === 'activity' && (
+              <Card>
+                <CardHeader eyebrow="Audit trail" title="Activity" description="Every status change is recorded with who, when and why" icon={<IconTile icon={History} tone="slate" />} />
+                <CardBody>
+                  <Timeline entries={application.timeline} />
+                </CardBody>
+              </Card>
+            )}
+          </div>
         </div>
-        <div className="space-y-6">
+
+        <aside className="stagger space-y-4 xl:col-span-4" aria-label="Summary">
+          {application.decision && <DecisionCard decision={application.decision} />}
           <LoanCard application={application} />
           {application.creditCheck && <CreditCheckCard creditCheck={application.creditCheck} />}
-          <Card>
-            <CardHeader title="Activity" icon={<History className="size-4" />} description="Every status change is recorded" />
-            <CardBody>
-              <Timeline entries={application.timeline} />
-            </CardBody>
-          </Card>
-        </div>
+          <LatestActivity application={application} onViewAll={() => setTab('activity')} />
+        </aside>
       </div>
     </div>
+  )
+}
+
+function LatestActivity({ application, onViewAll }: { application: ApplicationDetail; onViewAll: () => void }) {
+  const recent = [...application.timeline].reverse().slice(0, 4)
+  return (
+    <Card>
+      <CardHeader
+        eyebrow="Latest"
+        title="Recent activity"
+        icon={<IconTile icon={History} tone="slate" />}
+        actions={
+          <button type="button" onClick={onViewAll} className="text-[13px] font-semibold text-brand-700 hover:text-brand-800">
+            View all
+          </button>
+        }
+      />
+      <ul className="space-y-1 px-3 pb-3">
+        {recent.map((entry) => {
+          const Icon = STATUS_META[entry.toStatus].icon
+          return (
+            <li key={entry.id} className="flex items-start gap-3 rounded-xl px-2 py-2.5">
+              <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
+                <Icon className="size-4" aria-hidden="true" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-[13px] font-medium text-slate-900">{TIMELINE_ACTION_LABEL[entry.action]}</p>
+                <p className="truncate text-xs text-slate-500">
+                  {entry.actor.name} ·{' '}
+                  <time dateTime={entry.createdAt} title={formatDateTime(entry.createdAt)}>
+                    {formatRelative(entry.createdAt)}
+                  </time>
+                </p>
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+    </Card>
   )
 }
 
@@ -115,34 +208,29 @@ function PendingDocumentsNotice({ application, isCustomer }: { application: Appl
   const request = [...application.timeline].reverse().find((t) => t.action === 'REQUEST_DOCUMENTS')
   const names = application.requestedDocuments.map((t) => DOCUMENT_TYPE_META[t].label).join(', ')
   return (
-    <Alert
-      tone="warning"
-      className="mt-6"
-      title={isCustomer ? `Action needed: please upload ${names}` : `Waiting for customer: ${names}`}
-    >
+    <Alert tone="warning" title={isCustomer ? `Action needed: please upload ${names}` : `Waiting for customer: ${names}`}>
       {request?.remarks && (
         <p>
           <span className="font-medium">{request.actor.name}:</span> “{request.remarks}”
         </p>
       )}
-      {isCustomer && <p className="mt-1">Upload the documents below, then click “Resubmit for review”.</p>}
+      {isCustomer && <p className="mt-1">Upload the documents in the Documents tab, then click “Resubmit for review”.</p>}
     </Alert>
   )
 }
 
 function DetailSkeleton() {
   return (
-    <div aria-busy="true" aria-label="Loading application">
-      <Skeleton className="h-4 w-32" />
-      <Skeleton className="mt-4 h-8 w-72" />
-      <Skeleton className="mt-2 h-4 w-56" />
-      <Skeleton className="mt-6 h-28 w-full rounded-xl" />
-      <div className="mt-6 grid gap-6 lg:grid-cols-3">
-        <div className="space-y-6 lg:col-span-2">
-          <Skeleton className="h-64 rounded-xl" />
-          <Skeleton className="h-48 rounded-xl" />
-        </div>
-        <Skeleton className="h-80 rounded-xl" />
+    <div aria-busy="true" aria-label="Loading application" className="space-y-5">
+      <Skeleton className="h-52 w-full rounded-2xl" />
+      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+        {Array.from({ length: 4 }, (_, i) => (
+          <Skeleton key={i} className="h-24 rounded-2xl" />
+        ))}
+      </div>
+      <div className="grid gap-5 xl:grid-cols-12">
+        <Skeleton className="h-96 rounded-2xl xl:col-span-8" />
+        <Skeleton className="h-96 rounded-2xl xl:col-span-4" />
       </div>
     </div>
   )

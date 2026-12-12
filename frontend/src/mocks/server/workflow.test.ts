@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { actionSchemas, createApplicationSchema } from '@/schemas'
 import { APPLICATION_STATUSES, WORKFLOW_ACTIONS, type ApplicationStatus, type Role } from '@/types/enums'
-import { buildSeed } from './seed'
+import { buildSeed, HISTORY_SIZE } from './seed'
 import type { ApplicationRecord, DocumentRecord, UserRecord } from './types'
 import {
   canReviewDocuments,
@@ -243,7 +243,19 @@ describe('seed data', () => {
     }
   })
 
-  it('has unique application numbers', () => {
+  it('includes a year of closed history for the dashboard trends', () => {
+    const now = new Date('2026-12-12T12:00:00Z').getTime()
+    const old = seed.applications.filter((a) => now - new Date(a.createdAt).getTime() > 24 * 86_400_000)
+    expect(old.length).toBeGreaterThanOrEqual(HISTORY_SIZE)
+    const decided = old.filter((a) => a.decision)
+    const approved = decided.filter((a) => a.decision?.outcome === 'APPROVED').length
+    expect(approved / decided.length).toBeGreaterThan(0.5)
+    expect(approved / decided.length).toBeLessThan(0.9)
+  })
+
+  it('has unique application numbers and customer emails', () => {
+    const emails = seed.users.map((u) => u.email)
+    expect(new Set(emails).size).toBe(emails.length)
     const numbers = seed.applications.map((a) => a.applicationNo)
     expect(new Set(numbers).size).toBe(numbers.length)
   })

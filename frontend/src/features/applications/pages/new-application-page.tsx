@@ -1,15 +1,17 @@
 import { useRef, useState, type ReactNode } from 'react'
-import { useForm, useWatch, type FieldPath } from 'react-hook-form'
+import { Controller, useForm, useWatch, type FieldPath } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router'
 import type { z } from 'zod'
-import { ArrowLeft, ArrowRight, Check, CheckCircle2, FileText, FolderClock, Loader2, Upload, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, BadgeIndianRupee, Check, CheckCircle2, FilePlus2, FileText, FolderClock, Loader2, ShieldCheck, Upload, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button, ButtonLink } from '@/components/ui/button'
 import { Card, CardBody, DescriptionList } from '@/components/ui/card'
 import { Alert, EmptyState } from '@/components/ui/feedback'
-import { Checkbox, Field, Input, InputGroup, Select } from '@/components/ui/form'
+import { Checkbox, Field, Input, InputGroup } from '@/components/ui/form'
+import { SelectMenu } from '@/components/ui/select-menu'
+import { IconTile } from '@/components/ui/icon-tile'
 import { PageHeader } from '@/components/ui/page-header'
 import { FullPageSpinner } from '@/components/ui/spinner'
 import { DOCUMENT_TYPE_META, EMPLOYMENT_LABEL, PURPOSE_LABEL } from '@/constants/display'
@@ -186,18 +188,27 @@ function ApplicationWizard() {
   const emi = calculateEmi(Number(values.loan?.amount) || 0, INDICATIVE_RATE, Number(values.loan?.tenureMonths) || 0)
 
   return (
-    <div className="mx-auto max-w-3xl animate-fade-in">
-      <PageHeader title="Apply for a loan" description="It takes about 5 minutes. Your progress stays on this page until you submit." />
+    <div className="animate-rise">
+      <PageHeader icon={FilePlus2} title="Apply for a loan" description="It takes about 5 minutes. Your progress stays on this page until you submit." />
 
-      <WizardProgress step={step} />
+      <div className="grid gap-6 lg:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[320px_minmax(0,1fr)_300px]">
+        <aside className="lg:sticky lg:top-24 lg:self-start">
+          <WizardProgress step={step} onSelect={(i) => !busy && i < step && goTo(i)} />
+        </aside>
 
-      <Card className="mt-6">
+      <Card className="min-w-0">
         <CardBody className="p-5 sm:p-8">
-          <div className="mb-6">
-            <h2 ref={headingRef} tabIndex={-1} className="text-lg font-semibold text-slate-900 outline-none">
-              {STEPS[step]!.title}
-            </h2>
-            <p className="mt-0.5 text-sm text-slate-500">{STEPS[step]!.description}</p>
+          <div className="mb-6 flex items-center gap-4 border-b border-slate-100 pb-5">
+            <span className="tabular flex size-11 shrink-0 items-center justify-center rounded-2xl bg-brand-700 text-base font-semibold text-white">{step + 1}</span>
+            <div>
+              <p className="text-[11px] font-semibold tracking-[0.08em] text-slate-400 uppercase">
+                Step {step + 1} of {STEPS.length}
+              </p>
+              <h2 ref={headingRef} tabIndex={-1} className="text-lg font-semibold text-slate-900 outline-none">
+                {STEPS[step]!.title}
+              </h2>
+              <p className="text-sm text-slate-500">{STEPS[step]!.description}</p>
+            </div>
           </div>
 
           <form
@@ -262,7 +273,7 @@ function ApplicationWizard() {
                     {EMPLOYMENT_TYPES.map((type) => (
                       <label
                         key={type}
-                        className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-slate-200 px-4 py-3 text-sm font-medium hover:bg-slate-50 has-checked:border-brand-500 has-checked:bg-brand-50 has-checked:text-brand-900"
+                        className="flex cursor-pointer items-center gap-3 rounded-2xl border border-slate-200 px-4 py-3.5 text-sm font-medium transition hover:border-slate-300 has-checked:border-brand-500 has-checked:bg-brand-50 has-checked:text-brand-900 has-checked:ring-2 has-checked:ring-brand-100"
                       >
                         <input type="radio" value={type} className="accent-brand-700" {...form.register('applicant.employmentType')} />
                         {EMPLOYMENT_LABEL[type]}
@@ -318,28 +329,48 @@ function ApplicationWizard() {
                 <div className="grid gap-5 sm:grid-cols-2">
                   <Field label="Tenure" required error={errors.loan?.tenureMonths?.message}>
                     {(a) => (
-                      <Select {...a} {...form.register('loan.tenureMonths', { valueAsNumber: true })}>
-                        {TENURES.map((t) => (
-                          <option key={t} value={t}>
-                            {t} months{t % 12 === 0 ? ` (${t / 12} yr${t > 12 ? 's' : ''})` : ''}
-                          </option>
-                        ))}
-                      </Select>
+                      <Controller
+                        control={form.control}
+                        name="loan.tenureMonths"
+                        render={({ field }) => (
+                          <SelectMenu
+                            {...a}
+                            name={field.name}
+                            value={String(field.value)}
+                            onChange={(v) => field.onChange(Number(v))}
+                            onBlur={field.onBlur}
+                            searchable={false}
+                            options={TENURES.map((t) => ({
+                              value: String(t),
+                              label: `${t} months`,
+                              description: t % 12 === 0 ? `${t / 12} year${t > 12 ? 's' : ''}` : undefined,
+                            }))}
+                          />
+                        )}
+                      />
                     )}
                   </Field>
                   <Field label="Purpose" required error={errors.loan?.purpose?.message}>
                     {(a) => (
-                      <Select {...a} {...form.register('loan.purpose')}>
-                        {LOAN_PURPOSES.map((p) => (
-                          <option key={p} value={p}>
-                            {PURPOSE_LABEL[p]}
-                          </option>
-                        ))}
-                      </Select>
+                      <Controller
+                        control={form.control}
+                        name="loan.purpose"
+                        render={({ field }) => (
+                          <SelectMenu
+                            {...a}
+                            name={field.name}
+                            value={field.value}
+                            onChange={field.onChange}
+                            onBlur={field.onBlur}
+                            searchable={false}
+                            options={LOAN_PURPOSES.map((p) => ({ value: p, label: PURPOSE_LABEL[p] }))}
+                          />
+                        )}
+                      />
                     )}
                   </Field>
                 </div>
-                <div className="rounded-xl border border-brand-100 bg-brand-50/60 p-5">
+                <div className="rounded-2xl border border-brand-100 bg-linear-to-br from-brand-50 to-white p-5 xl:hidden">
                   <p className="text-sm text-brand-900">Estimated monthly EMI</p>
                   <p className="tabular mt-1 text-3xl font-semibold text-brand-950">{emi ? formatINR(emi) : '—'}</p>
                   <p className="mt-1 text-xs text-brand-800/80">
@@ -404,30 +435,91 @@ function ApplicationWizard() {
           </form>
         </CardBody>
       </Card>
+
+        <aside className="hidden space-y-4 xl:sticky xl:top-24 xl:block xl:self-start" aria-label="Summary">
+          <div className="relative overflow-hidden rounded-2xl bg-brand-800 p-5 text-white shadow-card">
+            <div className="pointer-events-none absolute -top-10 -right-10 size-40 rounded-full bg-brand-600/50 blur-2xl" aria-hidden="true" />
+            <div className="relative">
+              <p className="flex items-center gap-2 text-[11px] font-semibold tracking-[0.08em] text-brand-200 uppercase">
+                <BadgeIndianRupee className="size-4" aria-hidden="true" /> Your request
+              </p>
+              <p className="tabular mt-3 text-3xl font-semibold tracking-tight">{formatINR(Number(values.loan?.amount) || 0)}</p>
+              <p className="mt-1 text-sm text-brand-100">
+                {values.loan?.tenureMonths} months · {values.loan?.purpose ? PURPOSE_LABEL[values.loan.purpose] : ''}
+              </p>
+              <div className="mt-4 rounded-xl bg-white/10 px-3.5 py-3">
+                <p className="text-xs text-brand-100">Indicative EMI at {INDICATIVE_RATE}% p.a.</p>
+                <p className="tabular text-xl font-semibold">{emi ? formatINR(emi) : '—'}</p>
+              </div>
+            </div>
+          </div>
+          <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-card">
+            <IconTile icon={ShieldCheck} tone="brand" size="sm" />
+            <p className="mt-3 text-sm font-semibold text-slate-900">Keep these ready</p>
+            <ul className="mt-2 space-y-1.5 text-[13px] text-slate-600">
+              {MANDATORY_DOCUMENT_TYPES.map((t) => (
+                <li key={t} className="flex items-center gap-2">
+                  <Check className={cn('size-3.5', files[t] ? 'text-brand-600' : 'text-slate-300')} aria-hidden="true" />
+                  {DOCUMENT_TYPE_META[t].label}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </aside>
+      </div>
     </div>
   )
 }
 
-function WizardProgress({ step }: { step: number }) {
+function WizardProgress({ step, onSelect }: { step: number; onSelect: (step: number) => void }) {
   return (
-    <nav aria-label="Application steps">
-      <ol className="flex items-center gap-2">
-        {STEPS.map((s, i) => (
-          <li key={s.title} className="flex flex-1 flex-col gap-2">
-            <span className={cn('h-1.5 rounded-full transition-colors', i <= step ? 'bg-brand-700' : 'bg-slate-200')} aria-hidden="true" />
-            <span className={cn('hidden text-xs font-medium sm:block', i === step ? 'text-brand-800' : i < step ? 'text-slate-700' : 'text-slate-400')}>
-              {i + 1}. {s.title}
-            </span>
-            <span className="sr-only">
-              Step {i + 1} of {STEPS.length}: {s.title}
-              {i < step ? ' (completed)' : i === step ? ' (current)' : ''}
-            </span>
-          </li>
-        ))}
+    <nav aria-label="Application steps" className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-card sm:p-4">
+      {/* Mobile: compact bar */}
+      <div className="lg:hidden">
+        <div className="flex gap-1.5" aria-hidden="true">
+          {STEPS.map((s, i) => (
+            <span key={s.title} className={cn('h-1.5 flex-1 rounded-full', i <= step ? 'bg-brand-600' : 'bg-slate-200')} />
+          ))}
+        </div>
+        <p className="mt-2 text-xs font-medium text-slate-600">
+          Step {step + 1} of {STEPS.length}: {STEPS[step]!.title}
+        </p>
+      </div>
+      {/* Desktop: vertical stepper */}
+      <ol className="hidden lg:block">
+        {STEPS.map((s, i) => {
+          const done = i < step
+          const current = i === step
+          return (
+            <li key={s.title} className="relative">
+              {i < STEPS.length - 1 && (
+                <span className={cn('absolute top-12 bottom-0 left-[27px] w-0.5 rounded-full', done ? 'bg-brand-500' : 'bg-slate-200')} aria-hidden="true" />
+              )}
+              <button
+                type="button"
+                onClick={() => onSelect(i)}
+                disabled={!done}
+                aria-current={current ? 'step' : undefined}
+                className={cn('flex w-full items-start gap-3 rounded-xl p-2.5 text-left transition-colors', current && 'bg-brand-50/70', done && 'hover:bg-slate-50')}
+              >
+                <span
+                  className={cn(
+                    'relative z-10 flex size-8 shrink-0 items-center justify-center rounded-full text-sm font-semibold ring-4 ring-white',
+                    done ? 'bg-brand-600 text-white' : current ? 'bg-white text-brand-700 outline-2 outline-brand-500' : 'bg-slate-100 text-slate-400',
+                  )}
+                >
+                  {done ? <Check className="size-4" strokeWidth={3} aria-hidden="true" /> : i + 1}
+                </span>
+                <span className="min-w-0 pt-0.5 pb-3">
+                  <span className={cn('block text-sm font-semibold', current ? 'text-brand-800' : done ? 'text-slate-800' : 'text-slate-400')}>{s.title}</span>
+                  <span className="block text-xs text-slate-500">{s.description}</span>
+                  <span className="sr-only">{done ? ' (completed)' : current ? ' (current)' : ''}</span>
+                </span>
+              </button>
+            </li>
+          )
+        })}
       </ol>
-      <p className="mt-2 text-xs text-slate-500 sm:hidden">
-        Step {step + 1} of {STEPS.length}: {STEPS[step]!.title}
-      </p>
     </nav>
   )
 }
@@ -458,12 +550,12 @@ function FilePicker({ type, file, onChange }: { type: DocumentType; file: File |
         accept(e.dataTransfer.files[0])
       }}
       className={cn(
-        'flex flex-col gap-3 rounded-xl border-2 border-dashed px-4 py-3.5 transition-colors sm:flex-row sm:items-center sm:justify-between',
-        dragging ? 'border-brand-400 bg-brand-50' : file ? 'border-emerald-200 bg-emerald-50/40' : 'border-slate-200',
+        'flex flex-col gap-3 rounded-2xl border-2 border-dashed px-4 py-4 transition-colors sm:flex-row sm:items-center sm:justify-between',
+        dragging ? 'border-brand-400 bg-brand-50' : file ? 'border-brand-200 bg-brand-50/40' : 'border-slate-200 hover:border-slate-300',
       )}
     >
       <div className="flex min-w-0 items-center gap-3">
-        <div className={cn('flex size-9 shrink-0 items-center justify-center rounded-lg', file ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500')}>
+        <div className={cn('flex size-10 shrink-0 items-center justify-center rounded-xl', file ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-500')}>
           {file ? <Check className="size-4" /> : <FileText className="size-4" />}
         </div>
         <div className="min-w-0">
@@ -518,7 +610,7 @@ function ReviewStep({
 }) {
   const { applicant, loan } = values
   const section = (title: string, stepIndex: number, items: Array<{ label: string; value: ReactNode; wide?: boolean }>) => (
-    <section className="rounded-xl border border-slate-200 p-4">
+    <section className="rounded-2xl border border-slate-200 p-4 sm:p-5">
       <div className="mb-3 flex items-center justify-between">
         <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
         {phase === 'editing' && (
@@ -558,7 +650,7 @@ function ReviewStep({
         { label: 'Employer', value: applicant.employerName || '—' },
         { label: 'Monthly income', value: <span className="tabular">{formatINR(Number(applicant.monthlyIncome))}</span> },
       ])}
-      <section className="rounded-xl border border-slate-200 p-4">
+      <section className="rounded-2xl border border-slate-200 p-4 sm:p-5">
         <div className="mb-3 flex items-center justify-between">
           <h3 className="text-sm font-semibold text-slate-900">Documents</h3>
           {phase === 'editing' && (

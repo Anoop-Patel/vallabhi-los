@@ -1,12 +1,13 @@
 import { http } from 'msw'
 import { createUserSchema, updateUserSchema } from '@/schemas'
-import { APPLICATION_STATUSES, ROLES, type ApplicationStatus, type Role } from '@/types/enums'
+import { APPLICATION_STATUSES, DASHBOARD_PERIODS, ROLES, type ApplicationStatus, type DashboardPeriod, type Role } from '@/types/enums'
 import type { DashboardSummary } from '@/types/models'
 import { db, newId } from '../server/db'
 import { authenticate, authorize, errors, handle, HttpError, ok, okList, paginate, readJson, readPagination, validate } from '../server/http'
 import { toUser } from '../server/serializers'
 import type { UserRecord } from '../server/types'
 import { canViewApplication } from '../server/workflow'
+import { computeInsights } from '../server/insights'
 import { API } from './base'
 
 export const dashboardHandlers = [
@@ -14,6 +15,10 @@ export const dashboardHandlers = [
     `${API}/dashboard/summary`,
     handle(({ request }) => {
       const user = authenticate(request)
+      const period = new URL(request.url).searchParams.get('period') ?? '3M'
+      if (!DASHBOARD_PERIODS.includes(period as DashboardPeriod)) {
+        throw errors.validation([{ field: 'period', message: `period must be one of ${DASHBOARD_PERIODS.join(', ')}` }])
+      }
       const scoped = db.state.applications.filter((a) => canViewApplication(a, user))
 
       const byStatus = Object.fromEntries(APPLICATION_STATUSES.map((s) => [s, 0])) as Record<ApplicationStatus, number>
@@ -27,6 +32,7 @@ export const dashboardHandlers = [
         rejected: byStatus.REJECTED,
         readyForDisbursement: byStatus.READY_FOR_DISBURSEMENT,
         byStatus,
+        insights: computeInsights(scoped, period as DashboardPeriod, new Date()),
       }
       return ok(summary)
     }),

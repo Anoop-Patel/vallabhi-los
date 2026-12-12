@@ -1,10 +1,8 @@
 import { useState } from 'react'
 import { useForm, useWatch, type Resolver } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Zap } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { Card, CardBody, CardHeader } from '@/components/ui/card'
 import { Dialog } from '@/components/ui/dialog'
 import { Alert } from '@/components/ui/feedback'
 import { Checkbox, Field, Input, InputGroup, Textarea } from '@/components/ui/form'
@@ -76,24 +74,24 @@ const ACTION_COPY: Record<WorkflowAction, { title: string; description: string; 
   },
 }
 
+/** Workflow buttons for the detail header. Only what the server says is allowed (availableActions). */
 export function ActionPanel({ application }: { application: ApplicationDetail }) {
   const [active, setActive] = useState<WorkflowAction | null>(null)
   const actions = application.availableActions
 
   if (actions.length === 0) return null
 
+  // Destructive/secondary first, primary last (rightmost), as in most enterprise toolbars.
+  const order = (a: WorkflowAction) => (ACTION_META[a].variant === 'danger' ? 0 : ACTION_META[a].variant === 'secondary' ? 1 : 2)
   return (
-    <Card className="border-brand-200 bg-gradient-to-b from-brand-50/60 to-white">
-      <CardHeader title="Your next step" icon={<Zap className="size-4 text-brand-600" />} />
-      <CardBody className="flex flex-wrap gap-2">
-        {actions.map((action) => (
-          <Button key={action} variant={ACTION_META[action].variant} onClick={() => setActive(action)}>
-            {ACTION_META[action].label}
-          </Button>
-        ))}
-      </CardBody>
+    <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Available actions">
+      {[...actions].sort((a, b) => order(a) - order(b)).map((action) => (
+        <Button key={action} variant={ACTION_META[action].variant} onClick={() => setActive(action)}>
+          {ACTION_META[action].label}
+        </Button>
+      ))}
       {active && <ActionDialog key={active} application={application} action={active} onClose={() => setActive(null)} />}
-    </Card>
+    </div>
   )
 }
 
