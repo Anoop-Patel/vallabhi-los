@@ -1,0 +1,35 @@
+# Render Blueprint for the LoanFlow API (the frontend is on Vercel, the database on Neon).
+# Secrets are marked sync: false: Render asks for them when the Blueprint is created.
+services:
+  - type: web
+    name: loanflow-api
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: backend
+    # --include=dev: TypeScript and the Prisma CLI are dev dependencies, and NODE_ENV=production would skip them.
+    # Migrations run in the build because pre-deploy commands aren't available on the free plan.
+    buildCommand: npm ci --include=dev && npm run build && npm run db:deploy
+    startCommand: npm start
+    healthCheckPath: /api/v1/health
+    autoDeployTrigger: commit
+    buildFilter:
+      paths:
+        - backend/**
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: TZ
+        value: Asia/Kolkata
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 1d
+      - key: CORS_ORIGIN
+        sync: false

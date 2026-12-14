@@ -584,7 +584,7 @@ Definitions:
 - `insights` compares the selected window with the equally long window right before it (`previous`), so the UI can show trends.
   - Buckets: `1M` = 5 weekly, `3M` = 13 weekly, `6M` = 6 calendar months, `1Y` = 12 calendar months. The last bucket ends now; `series` is oldest first.
   - `submitted` counts applications by `createdAt`. `sanctionedAmount`, `approvalRate` (approvals ÷ decisions × 100, one decimal) and `avgTurnaroundDays` (submission → credit decision, one decimal) use decisions by `decidedAt`. With no decisions, rate and turnaround are `0`.
-  - Backend: one grouped SQL query per metric over `loan_applications` with an index on `(created_at)` and `(decided_at)`.
+  - Backend: one `GROUP BY status` count, plus one range query over `loan_applications` for both windows (indexed on `created_at` and `decided_at`), bucketed in the service with the same code as the mock API.
 
 ---
 

@@ -1,0 +1,214 @@
+// LoanFlow database schema: docs/api-contract.md is the source of truth for
+// enums, fields and rules. Tables and columns use snake_case in Postgres.
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+  runtime             = "nodejs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  CUSTOMER
+  OPS
+  CREDIT
+  ADMIN
+}
+
+enum ApplicationStatus {
+  SUBMITTED
+  UNDER_OPS_REVIEW
+  PENDING_DOCUMENTS
+  UNDER_CREDIT_REVIEW
+  APPROVED
+  REJECTED
+  READY_FOR_DISBURSEMENT
+}
+
+/// Workflow actions plus SUBMIT, which records the creation of an application.
+enum TimelineAction {
+  SUBMIT
+  START_OPS_REVIEW
+  REQUEST_DOCUMENTS
+  RESUBMIT_DOCUMENTS
+  FORWARD_TO_CREDIT
+  APPROVE
+  REJECT
+  MARK_READY_FOR_DISBURSEMENT
+}
+
+enum DocumentType {
+  PAN_CARD
+  AADHAAR_CARD
+  INCOME_PROOF
+  BANK_STATEMENT
+  PHOTO
+  OTHER
+}
+
+enum DocumentStatus {
+  UPLOADED
+  VERIFIED
+  REJECTED
+}
+
+enum EmploymentType {
+  SALARIED
+  SELF_EMPLOYED
+}
+
+enum LoanPurpose {
+  PERSONAL
+  EDUCATION
+  MEDICAL
+  HOME_RENOVATION
+  BUSINESS
+  OTHER
+}
+
+enum DecisionOutcome {
+  APPROVED
+  REJECTED
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  name         String   @db.VarChar(100)
+  email        String   @unique @db.VarChar(254)
+  phone        String   @db.VarChar(10)
+  role         Role
+  passwordHash String   @map("password_hash")
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  applications    LoanApplication[]          @relation("CustomerApplications")
+  opsAssigned     LoanApplication[]          @relation("AssignedOps")
+  creditAssigned  LoanApplication[]          @relation("AssignedCredit")
+  decisions       LoanApplication[]          @relation("DecidedBy")
+  verifiedDocs    Document[]                 @relation("VerifiedBy")
+  historyEntries  ApplicationStatusHistory[]
+
+  @@index([role, isActive])
+  @@map("users")
+}
+
+model LoanApplication {
+  id            String            @id @default(uuid()) @db.Uuid
+  applicationNo String            @unique @map("application_no") @db.VarChar(20)
+  customerId    String            @map("customer_id") @db.Uuid
+  status        ApplicationStatus @default(SUBMITTED)
+  /// Optimistic concurrency: every transition requires the current version and increments it.
+  version       Int               @default(1)
+
+  // Applicant (snapshot at submission)
+  fullName       String         @map("full_name") @db.VarChar(100)
+  dateOfBirth    DateTime       @map("date_of_birth") @db.Date
+  pan            String         @db.Char(10)
+  phone          String         @db.VarChar(10)
+  email          String         @db.VarChar(254)
+  addressLine1   String         @map("address_line1") @db.VarChar(200)
+  addressLine2   String?        @map("address_line2") @db.VarChar(200)
+  city           String         @db.VarChar(200)
+  state          String         @db.VarChar(200)
+  pincode        String         @db.Char(6)
+  employmentType EmploymentType @map("employment_type")
+  employerName   String?        @map("employer_name") @db.VarChar(200)
+  monthlyIncome  Int            @map("monthly_income")
+
+  // Loan request
+  loanAmount   Int         @map("loan_amount")
+  tenureMonths Int         @map("tenure_months")
+  purpose      LoanPurpose
+
+  // Document request from operations
+  requestedDocuments   DocumentType[] @map("requested_documents")
+  documentsRequestedAt DateTime?      @map("documents_requested_at") @db.Timestamptz(3)
+
+  // Mock bureau check (filled on FORWARD_TO_CREDIT)
+  creditScore     Int?      @map("credit_score")
+  creditSource    String?   @map("credit_source") @db.VarChar(30)
+  creditFetchedAt DateTime? @map("credit_fetched_at") @db.Timestamptz(3)
+
+  // Credit decision (filled on APPROVE / REJECT)
+  decisionOutcome  DecisionOutcome? @map("decision_outcome")
+  sanctionedAmount Int?             @map("sanctioned_amount")
+  interestRate     Decimal?         @map("interest_rate") @db.Decimal(5, 2)
+  decisionRemarks  String?          @map("decision_remarks") @db.VarChar(500)
+  decidedById      String?          @map("decided_by_id") @db.Uuid
+  decidedAt        DateTime?        @map("decided_at") @db.Timestamptz(3)
+
+  assignedOpsId    String?  @map("assigned_ops_id") @db.Uuid
+  assignedCreditId String?  @map("assigned_credit_id") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime @default(now()) @map("updated_at") @db.Timestamptz(3)
+
+  customer       User                       @relation("CustomerApplications", fields: [customerId], references: [id])
+  assignedOps    User?                      @relation("AssignedOps", fields: [assignedOpsId], references: [id])
+  assignedCredit User?                      @relation("AssignedCredit", fields: [assignedCreditId], references: [id])
+  decidedBy      User?                      @relation("DecidedBy", fields: [decidedById], references: [id])
+  documents      Document[]
+  history        ApplicationStatusHistory[]
+
+  @@index([customerId, status])
+  @@index([status, createdAt])
+  @@index([createdAt])
+  @@index([decidedAt])
+  @@index([assignedOpsId])
+  @@index([assignedCreditId])
+  @@map("loan_applications")
+}
+
+model Document {
+  id            String         @id @default(uuid()) @db.Uuid
+  applicationId String         @map("application_id") @db.Uuid
+  docType       DocumentType   @map("doc_type")
+  fileName      String         @map("file_name") @db.VarChar(255)
+  mimeType      String         @map("mime_type") @db.VarChar(100)
+  sizeBytes     Int            @map("size_bytes")
+  status        DocumentStatus @default(UPLOADED)
+  remarks       String?        @db.VarChar(300)
+  uploadedAt    DateTime       @default(now()) @map("uploaded_at") @db.Timestamptz(3)
+  verifiedById  String?        @map("verified_by_id") @db.Uuid
+  verifiedAt    DateTime?      @map("verified_at") @db.Timestamptz(3)
+
+  application LoanApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  verifiedBy  User?           @relation("VerifiedBy", fields: [verifiedById], references: [id])
+  file        DocumentFile?
+
+  @@index([applicationId, uploadedAt])
+  @@map("documents")
+}
+
+/// File bytes live in their own table so listing documents never loads them.
+model DocumentFile {
+  documentId String @id @map("document_id") @db.Uuid
+  content    Bytes
+
+  document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@map("document_files")
+}
+
+/// Append-only audit trail of every status change.
+model ApplicationStatusHistory {
+  id            String             @id @default(uuid()) @db.Uuid
+  applicationId String             @map("application_id") @db.Uuid
+  action        TimelineAction
+  fromStatus    ApplicationStatus? @map("from_status")
+  toStatus      ApplicationStatus  @map("to_status")
+  actorId       String             @map("actor_id") @db.Uuid
+  remarks       String?            @db.VarChar(500)
+  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  application LoanApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  actor       User            @relation(fields: [actorId], references: [id])
+
+  @@index([applicationId, createdAt])
+  @@map("application_status_history")
+}
