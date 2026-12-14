@@ -4,11 +4,31 @@ A loan origination system for **Vallabhi Capital**, an NBFC. It covers the path 
 
 | | |
 |---|---|
-| **Live app** | _https://&lt;vercel-url&gt;_ |
-| **API** | _https://&lt;render-url&gt;/api/v1_ (health: `/api/v1/health`) |
+| **Live app** | https://vallabhi-los.vercel.app |
+| **API** | https://vallabhi-los.onrender.com/api/v1 (health: [`/api/v1/health`](https://vallabhi-los.onrender.com/api/v1/health)) |
 | **API contract** | [`docs/api-contract.md`](docs/api-contract.md) |
+| **Source** | https://github.com/Anoop-Patel/vallabhi-los |
 
 > The API runs on Render's free plan, which sleeps when idle. The first request after a quiet spell can take 30–50 seconds while it wakes up.
+
+## The brief, point by point
+
+| The brief asks for | Where to find it |
+|---|---|
+| Customer, Operations, Credit and Admin users | [Try it](#try-it): one demo login per role |
+| Application with customer details, amount, tenure, documents and a unique ID | 5-step form; ID format `VC-2026-000123`, from a database sequence |
+| Customers can view their status | The customer dashboard and the application page, with a progress stepper and timeline |
+| The 6 workflow stages, moved only by authorised users | [Workflow and what prevents unauthorised transitions](#workflow-and-what-prevents-unauthorised-transitions) |
+| Role-based access | [Permission matrix](#permission-matrix), enforced by the API on every request |
+| Dashboard: total, pending review, approved, rejected, awaiting documents; filter by status | Dashboard pipeline and indicators; the applications list filters by status (also in the URL) |
+| Architecture diagram | [Architecture](#architecture) |
+| Database design | [Database design](#database-design) |
+| Workflow explanation | [Workflow](#workflow-and-what-prevents-unauthorised-transitions) |
+| Assumptions | [Assumptions](#assumptions) |
+| Future scalability | [Scaling to a growing NBFC](#scaling-to-a-growing-nbfc) |
+| Design decisions and challenges | [Design decisions](#design-decisions), [Challenges](#challenges) |
+| Validation and error handling | One set of rules shared by the forms and the API; one error format with stable codes ([contract §1.3](docs/api-contract.md#13-error-codes)) |
+| Tests | 51 backend tests (unit and end-to-end on a real database) plus frontend tests |
 
 ## Try it
 
@@ -76,18 +96,145 @@ stateDiagram-v2
     READY_FOR_DISBURSEMENT --> [*]
 ```
 
-### Data model
+## Database design
+
+PostgreSQL, with five tables. Schema: [`backend/prisma/schema.prisma`](backend/prisma/schema.prisma). SQL, including the hand-written constraints: [`backend/prisma/migrations`](backend/prisma/migrations).
 
 ```mermaid
 erDiagram
-    users ||--o{ loan_applications : "applies (customer)"
-    users ||--o{ loan_applications : "assigned ops / credit, decides"
-    loan_applications ||--o{ documents : has
-    documents ||--|| document_files : "bytes"
-    loan_applications ||--o{ application_status_history : "audit trail"
-    users ||--o{ application_status_history : acts
-    users ||--o{ documents : verifies
+    users ||--o{ loan_applications : "customer_id (applies)"
+    users |o--o{ loan_applications : "assigned_ops_id / assigned_credit_id / decided_by_id"
+    loan_applications ||--o{ documents : "application_id"
+    documents ||--|| document_files : "document_id (file bytes)"
+    loan_applications ||--o{ application_status_history : "application_id"
+    users ||--o{ application_status_history : "actor_id"
+    users |o--o{ documents : "verified_by_id"
+
+    users {
+        uuid id PK
+        varchar email UK
+        varchar name
+        varchar phone
+        enum role "CUSTOMER | OPS | CREDIT | ADMIN"
+        text password_hash "bcrypt"
+        bool is_active "deactivate, never delete"
+    }
+    loan_applications {
+        uuid id PK
+        varchar application_no UK "VC-YYYY-000123"
+        uuid customer_id FK
+        enum status
+        int version "optimistic locking"
+        varchar full_name "applicant snapshot"
+        char pan
+        int monthly_income
+        int loan_amount
+        int tenure_months
+        enum purpose
+        enum_array requested_documents
+        int credit_score "mock bureau"
+        enum decision_outcome
+        int sanctioned_amount
+        decimal interest_rate
+        timestamptz decided_at
+    }
+    documents {
+        uuid id PK
+        uuid application_id FK
+        enum doc_type
+        varchar file_name
+        varchar mime_type
+        int size_bytes
+        enum status "UPLOADED | VERIFIED | REJECTED"
+        varchar remarks
+        uuid verified_by_id FK
+    }
+    document_files {
+        uuid document_id PK, FK
+        bytea content
+    }
+    application_status_history {
+        uuid id PK
+        uuid application_id FK
+        enum action
+        enum from_status
+        enum to_status
+        uuid actor_id FK
+        varchar remarks
+        timestamptz created_at
+    }
 ```
+
+| Table | What it holds | Notes |
+|---|---|---|
+| `users` | Every person who signs in, whatever their role | `email` is unique. Passwords are stored as bcrypt hashes. Accounts are **deactivated, never deleted**, so the audit trail always points at a real person. |
+| `loan_applications` | One row per loan application: applicant details, loan request, workflow state, bureau result and credit decision | Applicant details are a **snapshot taken at submission**, so a later profile change can't alter what was underwritten. Assignment (`assigned_ops_id`, `assigned_credit_id`) and the decision (`decided_by_id`, `decided_at`) are foreign keys to `users`. `version` supports optimistic locking. |
+| `documents` | Metadata for each uploaded file | Re-uploads add a new row; older versions stay as history. The newest row per type is the one that counts. Who verified it, and when, is recorded. |
+| `document_files` | The file bytes, one row per document | Kept separate so listing documents never loads file contents. Can be swapped for object storage without changing the API. |
+| `application_status_history` | Append-only audit trail: every status change, who made it, when, and the remarks | Drives the timeline, the activity feed, and the turnaround figures. Rows are only ever inserted. |
+
+**Integrity enforced by the database itself**, not just by the code:
+
+| Rule | How |
+|---|---|
+| One open application per customer, even if two submissions race | Partial unique index on `customer_id` where the status isn't closed |
+| Unique, gap-tolerant application numbers | Postgres sequence `application_no_seq` |
+| Amount ₹10,000–₹50,00,000, tenure 6–84 months, income ≥ ₹15,000, rate 8–36%, sanctioned ≤ requested, file ≤ 5 MB | `CHECK` constraints |
+| Values limited to the allowed options (status, role, document type, purpose and so on) | Postgres enum types |
+| Fast dashboard and queue queries | Indexes on `status`, `created_at`, `decided_at`, `customer_id`, and both assignee columns |
+
+## Workflow and what prevents unauthorised transitions
+
+### How an application moves
+
+| Stage | Who acts | What they can do | Moves to |
+|---|---|---|---|
+| **Application Submitted** | Operations executive | **Start review**: the application is assigned to them | Under Operations Review |
+| **Under Operations Review** | The **assigned** operations executive | Verify or reject each document; **Request documents** (choose which, with a reason) | Pending Documents |
+| | | **Forward to credit**: only when all 4 mandatory documents are verified. Runs the mock bureau check. | Under Credit Review |
+| **Pending Documents** | The customer who owns it | Upload the requested files, then **Resubmit**: only when every requested type has a new upload | Under Operations Review |
+| **Under Credit Review** | Credit manager | **Approve**: sanctioned amount (≤ requested), interest rate and remarks | Approved |
+| | | **Reject**: reason of at least 10 characters | Rejected (final) |
+| **Approved** | Credit manager | **Mark ready for disbursement** | Ready for Disbursement (hand-over) |
+
+Admins can see everything but take no workflow actions. This keeps the people who manage access separate from the people who approve loans.
+
+### What stops an unauthorised move
+
+Every change goes through one endpoint: `POST /applications/:id/actions/:action`. The client names an **action** (`approve`); it can never send a target status. The server then runs these checks, in this order:
+
+| # | Check | Failure |
+|---|---|---|
+| 1 | Valid, unexpired token, and the account is still active (reloaded on every request) | `401` / `403 ACCOUNT_DISABLED` |
+| 2 | The caller may see this application (customers: only their own) | `404`, so its existence isn't revealed |
+| 3 | The caller's role may perform this action (from the transition table) | `403 FORBIDDEN` |
+| 4 | The application is in the action's "from" status | `409 INVALID_TRANSITION` |
+| 5 | The `version` sent matches the current one, so nobody acts on stale data | `409 VERSION_CONFLICT` |
+| 6 | The request body is valid (remarks, amounts, rates, document list) | `400 VALIDATION_ERROR` |
+| 7 | Business rules: caller is the assigned reviewer, documents verified, documents re-uploaded, sanctioned ≤ requested | `422 GUARD_FAILED` with details |
+| 8 | Status change, version + 1, and the audit row, **in one transaction** | — |
+
+Four more layers back this up:
+
+- **One table of rules.** All transitions are defined in one table, in [`backend/src/domain/workflow.ts`](backend/src/domain/workflow.ts). The same table works out which buttons each user sees (`availableActions`), so the UI can only offer what the server will accept. It is covered by unit tests.
+- **Race-proof writes.** The update runs as `UPDATE … WHERE id = ? AND version = ? AND status = ?`. If two reviewers click at the same moment, exactly one succeeds. This is tested.
+- **Document review is restricted** to the assigned operations executive, and only while the application is under operations review.
+- **Every change is audited.** Each transition records who acted, when, and the remarks.
+
+### Permission matrix
+
+| Capability | Customer | Operations | Credit | Admin |
+|---|:-:|:-:|:-:|:-:|
+| Submit an application | ✅ | — | — | — |
+| View applications | own only | all | all | all |
+| Upload documents | own, while editable | — | — | — |
+| Verify / reject documents | — | assigned only | — | — |
+| Start review, request documents, forward to credit | — | ✅ (assigned) | — | — |
+| Resubmit documents | own | — | — | — |
+| Approve / reject, mark ready for disbursement | — | — | ✅ | — |
+| See bureau score | — | ✅ | ✅ | ✅ |
+| Dashboard | own figures | all | all | all |
+| Manage users | — | — | — | ✅ |
 
 ## Repository layout
 
@@ -169,6 +316,39 @@ Load the demo data once with `npm run db:seed`, run from `backend/` with `DATABA
 - **Free-tier limits.** Render has no persistent disk and no pre-deploy step on the free plan, so files go to Postgres and migrations run during the build. The API also sleeps when idle; the README warns about the slow first request.
 - **Concurrency.** Two reviewers picking up the same application is a real scenario at an NBFC. I covered it with the version check plus database constraints, and tested it with two requests fired at the same moment.
 - **Dashboard trends.** Comparing a period with the previous one needed consistent weekly and monthly buckets. The same bucketing code runs in the mock and on the server, and the seed adds historical closed applications so the charts aren't empty.
+
+## Scaling to a growing NBFC
+
+The current design already separates the parts that would need to grow. A growing NBFC would extend it roughly in this order:
+
+**Multiple loan products**
+- Add a `loan_products` table holding each product's own limits, tenures, rates, required documents and eligibility rules, and give each application a `product_id`.
+- Validation and the "mandatory documents" guard would read these limits from the product instead of fixed constants.
+- Each product could also point at its own workflow definition. The state machine is already one table of rules, so a product-specific workflow (for example an extra legal check for secured loans, or a field visit for business loans) is a configuration change, not new code. Add maker–checker steps and amount-based approval levels (for example, above ₹25 lakh needs a senior credit manager).
+
+**Branches and regions**
+- Add `branches`, and give users and applications a `branch_id`.
+- Visibility becomes "my branch, my region, or all", applied in the same place it is today (`visibleWhere`).
+- Move from fixed roles to role + permission tables, so new roles (branch manager, regional credit head, auditor) are data, not code.
+
+**Many more users and applications**
+- *API:* the API keeps nothing in memory between requests, so it can run as several copies behind a load balancer. Neon's connection pooler is already in use.
+- *Database:* add read replicas for dashboards. Move dashboard numbers to materialised views or a reporting store. Partition `application_status_history` by month.
+- *Lists:* switch from page numbers to cursor-based pagination.
+- *Files:* move documents to object storage (S3 or R2) with short-lived signed download links. The contract already allows this, so it needs no API change. Add virus scanning on upload.
+
+**Real integrations and background work**
+- Replace the mock bureau and KYC with real providers behind the same interfaces.
+- Run those calls through a job queue, with retries and webhooks, so a slow bureau never blocks a request.
+- Publish events such as `application.approved` for notifications (SMS, email, WhatsApp), the disbursement and loan management systems, and analytics.
+
+**Compliance and operations**
+- Encrypt PAN and other personal fields at rest, and mask them in the UI by role.
+- Add data-retention rules. Move the audit trail to tamper-evident or write-once storage.
+- Add SSO for staff, monitoring (OpenTelemetry), and alerts on turnaround-time limits.
+
+**Codebase**
+- Each module (auth, applications, documents, dashboard, users) already has its own routes, service and serializers. The heaviest areas, such as documents and decisioning, could be split into separate services when team size or load justifies it, without changing the API.
 
 ## Assumptions
 
